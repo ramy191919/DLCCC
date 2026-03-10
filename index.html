@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1410">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DLCAlert">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DLCAlert Pro</title>
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Cabinet+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+
+<!-- ZXing — librairie scan code-barres via caméra -->
+<script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+
+<style>
+:root {
+  --bg:       #f5f2ec;
+  --ink:      #1a1410;
+  --ink2:     #3d3530;
+  --muted:    #9a9088;
+  --border:   #d8d2c8;
+  --surface:  #ffffff;
+  --surface2: #ede9e2;
+  --red:      #c9291a;
+  --red-bg:   #fdf0ee;
+  --orange:   #d95f02;
+  --org-bg:   #fef3e8;
+  --yellow:   #b58900;
+  --yel-bg:   #fdf8e6;
+  --green:    #2e7d32;
+  --grn-bg:   #edf7ee;
+  --blue:     #1565c0;
+  --blu-bg:   #e8f0fc;
+  --mono:     'IBM Plex Mono', monospace;
+  --sans:     'Cabinet Grotesk', sans-serif;
+  --r:        12px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top:    env(safe-area-inset-top, 0px);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  overscroll-behavior: none;
+}
+
+/* ══ LAYOUT MOBILE ══ */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: var(--safe-top);
+}
+
+/* ══ TOP BAR ══ */
+.topbar {
+  background: var(--ink);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.25rem;
+  height: 54px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 50;
+}
+
+.tb-brand {
+  font-weight: 800;
+  font-size: 1.05rem;
+  display: flex; align-items: center; gap: 0.5rem;
+}
+
+.tb-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--red);
+  animation: blink 2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+.tb-right {
+  display: flex; align-items: center; gap: 0.75rem;
+}
+
+.tb-time {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: rgba(255,255,255,0.4);
+}
+
+.btn-notif {
+  background: rgba(255,255,255,0.1);
+  border: none; border-radius: 8px;
+  color: #fff; font-size: 1rem;
+  width: 34px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-notif:active { background: rgba(255,255,255,0.2); }
+.btn-notif.has-alert { background: var(--red); animation: blink 1s infinite; }
+
+/* ══ CONTENU SCROLLABLE ══ */
+.content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.page { display: none; padding: 1rem; padding-bottom: calc(80px + var(--safe-bottom)); }
+.page.active { display: block; }
+
+/* ══ BOTTOM NAV ══ */
+.bottom-nav {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  padding-bottom: var(--safe-bottom);
+  z-index: 50;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.08);
+}
+
+.bnav-item {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 0.6rem 0.25rem 0.5rem;
+  gap: 0.25rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  user-select: none;
+}
+
+.bnav-item:active { transform: scale(0.92); }
+
+.bnav-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+  transition: transform 0.2s;
+}
+
+.bnav-label {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: color 0.15s;
+}
+
+.bnav-item.active .bnav-label { color: var(--ink); }
+.bnav-item.active .bnav-icon  { transform: scale(1.15); }
+
+.bnav-item.active::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 20%; right: 20%;
+  height: 2px;
+  background: var(--red);
+  border-radius: 0 0 3px 3px;
+}
+
+.bnav-badge {
+  position: absolute;
+  top: 4px; right: calc(50% - 22px);
+  background: var(--red);
+  color: #fff;
+  font-size: 0.55rem;
+  font-weight: 800;
+  font-family: var(--mono);
+  padding: 1px 4px;
+  border-radius: 8px;
+  min-width: 16px;
+  text-align: center;
+  display: none;
+}
+
+.bnav-badge.visible { display: block; }
+
+/* ══ ALERTE BANNER ══ */
+.alert-banner {
+  display: none;
+  background: var(--red);
+  color: #fff;
+  border-radius: var(--r);
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  gap: 0.85rem;
+  align-items: center;
+}
+.alert-banner.visible { display: flex; }
+.alert-banner strong { font-family: var(--mono); font-size: 1.3rem; }
+.alert-banner span   { font-size: 0.82rem; opacity: 0.92; }
+
+/* ══ STATS ══ */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 0.85rem 1rem;
+}
+.stat-label { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 0.3rem; }
+.stat-val   { font-family: var(--mono); font-size: 1.8rem; font-weight: 600; line-height: 1; }
+.s-red    .stat-val { color: var(--red); }
+.s-orange .stat-val { color: var(--orange); }
+.s-yellow .stat-val { color: var(--yellow); }
+.s-green  .stat-val { color: var(--green); }
+
+/* ══ SECTION TITLE ══ */
+.section-title {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 1.25rem 0 0.6rem;
+}
+
+/* ══ PRODUCT CARDS ══ */
+.pcard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s;
+}
+.pcard:active { transform: scale(0.98); }
+
+.pcard::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+}
+.expired::before { background: var(--red); }
+.urgent::before  { background: var(--orange); }
+.warning::before { background: var(--yellow); }
+.ok::before      { background: var(--green); }
+
+.pcard.expired { background: var(--red-bg); }
+.pcard.urgent  { background: var(--org-bg); }
+.pcard.warning { background: var(--yel-bg); }
+
+.p-info { flex: 1; min-width: 0; }
+.p-name { font-weight: 700; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-meta { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); margin-top: 0.2rem; }
+
+.p-right { text-align: right; flex-shrink: 0; }
+.p-pill {
+  font-family: var(--mono);
+  font-size: 0.7rem; font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 5px;
+  display: inline-block;
+}
+.expired .p-pill { background: var(--red); color:#fff; }
+.urgent  .p-pill { background: var(--orange); color:#fff; }
+.warning .p-pill { background: var(--yellow); color:#fff; }
+.ok      .p-pill { background: var(--grn-bg); color: var(--green); border:1px solid #a5d6a7; }
+
+.p-dlc { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); margin-top: 0.2rem; }
+.p-qty-badge { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); }
+
+.btn-del {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 0.35rem 0.55rem;
+  border-radius: 7px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s;
+}
+.btn-del:active { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+
+/* ══ FILTRES ══ */
+.filter-row {
+  display: flex; gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.75rem;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.filter-row::-webkit-scrollbar { display: none; }
+
+.ftab {
+  padding: 0.35rem 0.9rem;
+  border-radius: 20px;
+  font-size: 0.72rem; font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  transition: all 0.15s;
+  font-family: var(--sans);
+  flex-shrink: 0;
+}
+.ftab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* ══ SCANNER PAGE ══ */
+.scanner-wrap {
+  position: relative;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: #000;
+  aspect-ratio: 4/3;
+  margin-bottom: 1rem;
+}
+
+#scanVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.scan-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.scan-frame {
+  width: 200px; height: 120px;
+  border: 2px solid rgba(255,255,255,0.8);
+  border-radius: 8px;
+  box-shadow: 0 0 0 4000px rgba(0,0,0,0.45);
+  position: relative;
+}
+
+.scan-frame::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--red);
+  animation: scanline 2s linear infinite;
+}
+
+@keyframes scanline {
+  0%   { top: 0; }
+  50%  { top: calc(100% - 2px); }
+  100% { top: 0; }
+}
+
+.scan-corners span {
+  position: absolute;
+  width: 16px; height: 16px;
+  border-color: #fff;
+  border-style: solid;
+}
+.scan-corners span:nth-child(1) { top:-1px; left:-1px;   border-width: 3px 0 0 3px; }
+.scan-corners span:nth-child(2) { top:-1px; right:-1px;  border-width: 3px 3px 0 0; }
+.scan-corners span:nth-child(3) { bottom:-1px; left:-1px; border-width: 0 0 3px 3px; }
+.scan-corners span:nth-child(4) { bottom:-1px; right:-1px; border-width: 0 3px 3px 0; }
+
+.scan-status {
+  position: absolute;
+  bottom: 0.75rem; left: 0; right: 0;
+  text-align: center;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+}
+
+.scan-result {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--r);
+  padding: 1rem;
+  margin-bottom: 1rem;
+  display: none;
+  animation: slideUp 0.3s ease;
+}
+.scan-result.visible { display: block; }
+
+@keyframes slideUp {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+.scan-result-code {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+/* ══ FORM ══ */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+.panel-head {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.65rem; font-weight: 700;
+  letter-spacing: 2px; text-transform: uppercase; color: var(--muted);
+}
+.panel-body { padding: 1rem; }
+
+.field { margin-bottom: 0.85rem; }
+.field:last-child { margin-bottom: 0; }
+
+label {
+  display: block;
+  font-size: 0.7rem; font-weight: 700;
+  letter-spacing: 1px; text-transform: uppercase;
+  color: var(--ink2); margin-bottom: 0.3rem;
+}
+
+input[type=text], input[type=date], input[type=number], select {
+  width: 100%;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  padding: 0.7rem 0.85rem;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input:focus, select:focus { border-color: var(--ink); }
+
+.row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+
+.scan-input-row { display: flex; gap: 0.5rem; }
+.scan-input-row input { flex: 1; }
+
+/* ══ BUTTONS ══ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 10px;
+  font-family: var(--sans); font-weight: 700; font-size: 0.88rem;
+  border: 1.5px solid transparent;
+  cursor: pointer; transition: all 0.15s;
+  white-space: nowrap; user-select: none;
+}
+.btn:active { transform: scale(0.96); }
+
+.btn-primary { background: var(--ink); color: #fff; width: 100%; justify-content: center; padding: 0.9rem; }
+.btn-outline { background: transparent; border-color: var(--border); color: var(--ink2); }
+.btn-green   { background: var(--green); color: #fff; width: 100%; justify-content: center; padding: 0.9rem; }
+.btn-green:disabled { opacity: 0.4; }
+.btn-sm      { padding: 0.3rem 0.65rem; font-size: 0.72rem; }
+
+/* ══ CAISSE / TICKET ══ */
+.ticket-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  margin-bottom: 1rem;
+}
+
+.ticket-head {
+  background: var(--ink); color: #fff;
+  padding: 0.85rem 1rem;
+  display: flex; align-items: center; justify-content: space-between;
+  border-radius: var(--r) var(--r) 0 0;
+}
+.ticket-title { font-weight: 800; font-size: 0.85rem; letter-spacing: 0.5px; }
+.ticket-count { font-family: var(--mono); font-size: 0.7rem; opacity: 0.6; }
+
+.ticket-items { padding: 0.5rem 0.85rem; min-height: 60px; }
+
+.t-item {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.t-item:last-child { border-bottom: none; }
+.t-name  { flex: 1; font-size: 0.82rem; font-weight: 600; }
+.t-code  { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); display: block; }
+
+.qty-ctrl { display: flex; align-items: center; gap: 0.4rem; }
+.qty-btn {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--surface2); border: 1px solid var(--border);
+  font-size: 1rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--ink); flex-shrink: 0;
+  transition: all 0.15s;
+}
+.qty-btn:active { background: var(--ink); color: #fff; }
+.qty-val { font-family: var(--mono); font-size: 0.82rem; font-weight: 600; width: 22px; text-align: center; }
+
+.ticket-actions { padding: 0.85rem; display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* ══ POS PRODUCT LIST ══ */
+.pos-list { display: flex; flex-direction: column; gap: 0.4rem; }
+.pos-card {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--r);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.pos-card:active { background: var(--surface2); transform: scale(0.98); }
+.pos-card.no-stock { opacity: 0.35; pointer-events: none; }
+.pos-name { flex: 1; font-size: 0.85rem; font-weight: 600; }
+.pos-code { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); display: block; }
+.pos-qty  { font-family: var(--mono); font-size: 0.78rem; font-weight: 600; color: var(--blue); }
+
+/* ══ LOG ══ */
+.log-item {
+  display: flex; align-items: flex-start; gap: 0.6rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.log-item:last-child { border-bottom: none; }
+.log-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  margin-top: 4px; flex-shrink: 0;
+}
+.log-dot.vente    { background: var(--blue); }
+.log-dot.ajout    { background: var(--green); }
+.log-dot.supprime { background: var(--red); }
+.log-dot.alerte   { background: var(--orange); }
+.log-content { flex: 1; }
+.log-msg  { font-size: 0.8rem; font-weight: 600; }
+.log-time { font-family: var(--mono); font-size: 0.62rem; color: var(--muted); margin-top: 0.15rem; }
+.log-badge { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); }
+
+/* ══ EMPTY STATE ══ */
+.empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--muted);
+}
+.empty-icon { font-size: 2rem; margin-bottom: 0.5rem; opacity: 0.5; }
+.empty-text { font-size: 0.82rem; }
+
+/* ══ INSTALL BANNER ══ */
+.install-banner {
+  display: none;
+  background: var(--ink);
+  color: #fff;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--r);
+  align-items: center;
+  gap: 0.75rem;
+}
+.install-banner.visible { display: flex; }
+.install-banner p { flex: 1; font-size: 0.8rem; }
+.btn-install {
+  background: var(--red); color: #fff;
+  border: none; border-radius: 8px;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.78rem; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+  font-family: var(--sans);
+}
+
+/* ══ OFFLINE INDICATOR ══ */
+.offline-bar {
+  display: none;
+  background: var(--yellow);
+  color: var(--ink);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.3rem;
+  letter-spacing: 0.5px;
+}
+.offline-bar.visible { display: block; }
+
+/* ══ TOAST ══ */
+.toast {
+  position: fixed;
+  bottom: calc(75px + var(--safe-bottom));
+  left: 1rem; right: 1rem;
+  background: var(--ink); color: #fff;
+  border-radius: 12px;
+  padding: 0.85rem 1.1rem;
+  font-size: 0.85rem; font-weight: 600;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+  transform: translateY(20px);
+  opacity: 0;
+  transition: all 0.25s ease;
+  z-index: 9999;
+  text-align: center;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.ok   { background: var(--green); }
+.toast.err  { background: var(--red); }
+.toast.warn { background: var(--orange); }
+
+/* ══ DESKTOP OVERRIDE ══ */
+@media (min-width: 768px) {
+  .page { max-width: 700px; margin: 0 auto; padding: 1.5rem 1.5rem 100px; }
+  .stats-grid { grid-template-columns: repeat(4, 1fr); }
+  .bottom-nav { max-width: 700px; left: 50%; transform: translateX(-50%); border-radius: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- OFFLINE -->
+  <div class="offline-bar" id="offlineBar">📡 Mode hors-ligne — données locales</div>
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="tb-brand">
+      <div class="tb-dot"></div>
+      DLCAlert Pro
+    </div>
+    <div class="tb-right">
+      <div class="tb-time" id="tbTime"></div>
+      <button class="btn-notif" id="btnNotif" onclick="requestNotifications()" title="Activer les alertes">🔔</button>
+    </div>
+  </div>
+
+  <!-- CONTENU -->
+  <div class="content">
+
+    <!-- ══ PAGE STOCK ══ -->
+    <div class="page active" id="page-stock">
+
+      <div class="install-banner" id="installBanner">
+        <p>📲 Installer DLCAlert sur votre écran d'accueil</p>
+        <button class="btn-install" id="btnInstall">Installer</button>
+      </div>
+
+      <div class="alert-banner" id="alertBanner">
+        <strong id="alertCount">0</strong>
+        <span>produit(s) <b>périmés</b> — retrait requis</span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat s-red">
+          <div class="stat-label">🔴 Périmés</div>
+          <div class="stat-val" id="st-expired">0</div>
+        </div>
+        <div class="stat s-orange">
+          <div class="stat-label">🟠 Urgents</div>
+          <div class="stat-val" id="st-urgent">0</div>
+        </div>
+        <div class="stat s-yellow">
+          <div class="stat-label">🟡 Attention</div>
+          <div class="stat-val" id="st-warning">0</div>
+        </div>
+        <div class="stat s-green">
+          <div class="stat-label">🟢 OK</div>
+          <div class="stat-val" id="st-ok">0</div>
+        </div>
+      </div>
+
+      <div class="filter-row">
+        <button class="ftab active" onclick="setFilter('all',this)">Tous</button>
+        <button class="ftab" onclick="setFilter('expired',this)">🔴 Périmés</button>
+        <button class="ftab" onclick="setFilter('urgent',this)">🟠 Urgents</button>
+        <button class="ftab" onclick="setFilter('warning',this)">🟡 Attention</button>
+        <button class="ftab" onclick="setFilter('ok',this)">🟢 OK</button>
+      </div>
+
+      <div id="stockList"></div>
+    </div>
+
+    <!-- ══ PAGE SCANNER ══ -->
+    <div class="page" id="page-scanner">
+
+      <div class="section-title">📷 Scanner un code-barres</div>
+
+      <div class="scanner-wrap" id="scannerWrap">
+        <video id="scanVideo" autoplay playsinline muted></video>
+        <div class="scan-overlay">
+          <div class="scan-frame">
+            <div class="scan-corners">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+        <div class="scan-status" id="scanStatus">Pointez vers un code-barres</div>
+      </div>
+
+      <div class="scan-result" id="scanResult">
+        <div class="scan-result-code" id="scanResultCode"></div>
+        <div id="scanResultContent"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">Ou saisir manuellement</div>
+        <div class="panel-body">
+          <div class="scan-input-row" style="margin-bottom:0.85rem;">
+            <input type="text" id="manualCode" placeholder="Code-barres..." />
+            <button class="btn btn-outline" onclick="lookupCode()">Chercher</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- FORMULAIRE AJOUT PRODUIT -->
+      <div class="panel" id="addPanel" style="display:none;">
+        <div class="panel-head">Nouveau produit — Enregistrer la réception</div>
+        <div class="panel-body">
+          <div class="field">
+            <label>Code-barres</label>
+            <input type="text" id="f-code" readonly />
+          </div>
+          <div class="field">
+            <label>Nom du produit</label>
+            <input type="text" id="f-nom" placeholder="Ex: Yaourt nature 4x125g" />
+          </div>
+          <div class="row-2">
+            <div class="field">
+              <label>Catégorie</label>
+              <select id="f-cat">
+                <option>Laitier</option>
+                <option>Charcuterie</option>
+                <option>Boulangerie</option>
+                <option>Surgelé</option>
+                <option>Épicerie</option>
+                <option>Boisson</option>
+                <option>Autre</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Quantité</label>
+              <input type="number" id="f-qty" value="1" min="1" />
+            </div>
+          </div>
+          <div class="field">
+            <label>Date de péremption (DLC)</label>
+            <input type="date" id="f-dlc" />
+          </div>
+          <button class="btn btn-primary" onclick="addProduct()">＋ Enregistrer le produit</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ PAGE CAISSE ══ -->
+    <div class="page" id="page-caisse">
+
+      <div class="section-title">🛒 Ticket en cours</div>
+
+      <div class="ticket-panel">
+        <div class="ticket-head">
+          <div class="ticket-title">🧾 Vente en cours</div>
+          <div class="ticket-count" id="tCount">0 article(s)</div>
+        </div>
+        <div class="ticket-items" id="ticketItems">
+          <div class="empty" style="padding:1.5rem 1rem;">
+            <div class="empty-icon">🛒</div>
+            <div class="empty-text">Scannez ou sélectionnez un produit</div>
+          </div>
+        </div>
+        <div class="ticket-actions">
+          <button class="btn btn-green" id="btnValidate" onclick="validateTicket()" disabled>✓ Valider la vente</button>
+          <button class="btn btn-outline" onclick="clearTicket()" style="width:100%;justify-content:center;">Annuler</button>
+        </div>
+      </div>
+
+      <div class="section-title">Produits disponibles</div>
+      <div class="pos-list" id="posList"></div>
+    </div>
+
+    <!-- ══ PAGE LOG ══ -->
+    <div class="page" id="page-log">
+
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;">
+        <div class="section-title" style="margin:0;">Historique</div>
+        <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ CSV</button>
+      </div>
+
+      <div class="panel">
+        <div class="panel-body" style="padding:0 1rem;">
+          <div id="logList"></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <div class="bnav-item active" onclick="showPage('stock',this)" id="nav-stock">
+      <div class="bnav-icon">📦</div>
+      <div class="bnav-label">Stock</div>
+      <div class="bnav-badge" id="badge-expired"></div>
+    </div>
+    <div class="bnav-item" onclick="showPage('scanner',this)" id="nav-scanner">
+      <div class="bnav-icon">📷</div>
+      <div class="bnav-label">Scanner</div>
+    </div>
+    <div class="bnav-item" onclick="showPage('caisse',this)" id="nav-caisse">
+      <div class="bnav-icon">🛒</div>
+      <div class="bnav-label">Caisse</div>
+      <div class="bnav-badge" id="badge-ticket"></div>
+    </div>
+    <div class="bnav-item" onclick="showPage('log',this)" id="nav-log">
+      <div class="bnav-icon">📋</div>
+      <div class="bnav-label">Historique</div>
+    </div>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════ STATE ═══════════
+let products = [];
+let ticket   = [];
+let log      = [];
+let curFilter = 'all';
+let seuilY = 7, seuilO = 3;
+let scanner = null;
+let scannerActive = false;
+let deferredInstallPrompt = null;
+
+const SK = 'dlcpro2_products';
+const LK = 'dlcpro2_log';
+const CK = 'dlcpro2_cfg';
+
+// ═══════════ INIT ═══════════
+function init() {
+  loadData();
+  if(products.length === 0) seedDemo();
+
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Service Worker
+  if('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js')
+      .then(() => console.log('[PWA] Service Worker enregistré'))
+      .catch(e => console.log('[PWA] SW erreur:', e));
+  }
+
+  // Offline/Online
+  window.addEventListener('offline', () => document.getElementById('offlineBar').classList.add('visible'));
+  window.addEventListener('online',  () => document.getElementById('offlineBar').classList.remove('visible'));
+  if(!navigator.onLine) document.getElementById('offlineBar').classList.add('visible');
+
+  // Prompt installation PWA
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    document.getElementById('installBanner').classList.add('visible');
+  });
+
+  document.getElementById('btnInstall').addEventListener('click', async () => {
+    if(!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    if(outcome === 'accepted') {
+      document.getElementById('installBanner').classList.remove('visible');
+      showToast('✓ App installée sur votre écran d\'accueil !', 'ok');
+    }
+    deferredInstallPrompt = null;
+  });
+
+  // Date par défaut
+  const d = new Date(); d.setDate(d.getDate()+5);
+  const fld = document.getElementById('f-dlc');
+  if(fld) fld.value = d.toISOString().split('T')[0];
+
+  render();
+}
+
+// ═══════════ DATA ═══════════
+function loadData() {
+  try {
+    const sp = localStorage.getItem(SK); if(sp) products = JSON.parse(sp);
+    const sl = localStorage.getItem(LK); if(sl) log      = JSON.parse(sl);
+    const sc = localStorage.getItem(CK); if(sc){ const c=JSON.parse(sc); seuilY=c.y||7; seuilO=c.o||3; }
+  } catch(e){}
+}
+
+function saveData() {
+  try {
+    localStorage.setItem(SK, JSON.stringify(products));
+    localStorage.setItem(LK, JSON.stringify(log));
+  } catch(e){}
+}
+
+function seedDemo() {
+  const a = n => { const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().split('T')[0]; };
+  products = [
+    {id:1, code:'3017620422003', nom:'Yaourt Danone Nature 4x125g', cat:'Laitier',     qty:12, dlc:a(-1)},
+    {id:2, code:'5449000000996', nom:'Coca-Cola 1.5L',               cat:'Boisson',     qty:6,  dlc:a(1)},
+    {id:3, code:'8076809513432', nom:'Pasta Barilla Penne 500g',     cat:'Épicerie',    qty:30, dlc:a(2)},
+    {id:4, code:'3256220069005', nom:'Jambon Fleury Michon x6',      cat:'Charcuterie', qty:8,  dlc:a(5)},
+    {id:5, code:'3350090001019', nom:'Camembert Président 250g',     cat:'Laitier',     qty:4,  dlc:a(12)},
+    {id:6, code:'5000112637922', nom:'Baguette tradition 250g',      cat:'Boulangerie', qty:15, dlc:a(0)},
+  ];
+  addLog('alerte','Données démo chargées','');
+  saveData();
+}
+
+function addLog(type, msg, badge='') {
+  log.unshift({ts:Date.now(), type, msg, badge});
+  if(log.length>200) log.pop();
+}
+
+// ═══════════ HELPERS ═══════════
+function daysLeft(dlc) {
+  const t=new Date(); t.setHours(0,0,0,0);
+  const d=new Date(dlc); d.setHours(0,0,0,0);
+  return Math.round((d-t)/86400000);
+}
+function getStatus(days) {
+  if(days<=0) return 'expired';
+  if(days<=seuilO) return 'urgent';
+  if(days<=seuilY) return 'warning';
+  return 'ok';
+}
+function getLabel(days) {
+  if(days<0)   return `Exp. il y a ${Math.abs(days)}j`;
+  if(days===0) return 'Expire aujourd\'hui';
+  return `J-${days}`;
+}
+function fmtDlc(s) { return new Date(s+'T12:00:00').toLocaleDateString('fr-FR'); }
+function fmtTime(ts){ return new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+
+// ═══════════ RENDER ═══════════
+function render() {
+  renderStock();
+  renderPos();
+  renderTicket();
+  renderLog();
+  updateStats();
+  checkAlert();
+}
+
+function renderStock() {
+  const el = document.getElementById('stockList');
+  let list = products.filter(p => {
+    const st = getStatus(daysLeft(p.dlc));
+    return curFilter==='all' || st===curFilter;
+  }).sort((a,b)=>daysLeft(a.dlc)-daysLeft(b.dlc));
+
+  if(!list.length) {
+    el.innerHTML=`<div class="empty"><div class="empty-icon">📦</div><div class="empty-text">Aucun produit</div></div>`;
+    return;
+  }
+  el.innerHTML = list.map(p => {
+    const d=daysLeft(p.dlc), st=getStatus(d);
+    return `
+    <div class="pcard ${st}">
+      <div class="p-info">
+        <div class="p-name">${p.nom}</div>
+        <div class="p-meta">${p.cat} · ${p.code}</div>
+      </div>
+      <div class="p-right">
+        <span class="p-pill">${getLabel(d)}</span>
+        <div class="p-dlc">${fmtDlc(p.dlc)}</div>
+        <div class="p-qty-badge">Qté: ${p.qty}</div>
+      </div>
+      <button class="btn-del" onclick="deleteProduct(${p.id})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function renderPos() {
+  const el = document.getElementById('posList');
+  const sorted = [...products].sort((a,b)=>daysLeft(a.dlc)-daysLeft(b.dlc));
+  if(!sorted.length) { el.innerHTML=`<div class="empty"><div class="empty-icon">📦</div><div class="empty-text">Stock vide</div></div>`; return; }
+  const dot = st => st==='expired'?'🔴':st==='urgent'?'🟠':st==='warning'?'🟡':'🟢';
+  el.innerHTML = sorted.map(p => {
+    const d=daysLeft(p.dlc), st=getStatus(d);
+    return `
+    <div class="pos-card ${p.qty<=0?'no-stock':''}" onclick="addToTicketById(${p.id})">
+      <span>${dot(st)}</span>
+      <div style="flex:1;min-width:0;">
+        <div class="pos-name">${p.nom}</div>
+        <span class="pos-code">${p.code} · DLC ${fmtDlc(p.dlc)}</span>
+      </div>
+      <div class="pos-qty">×${p.qty}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderTicket() {
+  const el  = document.getElementById('ticketItems');
+  const btn = document.getElementById('btnValidate');
+  const total = ticket.reduce((s,i)=>s+i.qty,0);
+  document.getElementById('tCount').textContent = total+' article(s)';
+
+  // Badge bottom nav
+  const badge = document.getElementById('badge-ticket');
+  if(total>0){ badge.textContent=total; badge.classList.add('visible'); }
+  else badge.classList.remove('visible');
+
+  if(!ticket.length) {
+    el.innerHTML=`<div class="empty" style="padding:1.5rem 1rem;"><div class="empty-icon">🛒</div><div class="empty-text">Ticket vide</div></div>`;
+    btn.disabled=true; return;
+  }
+  btn.disabled=false;
+  el.innerHTML = ticket.map(item => {
+    const p=products.find(x=>x.id===item.id); if(!p) return '';
+    return `
+    <div class="t-item">
+      <div style="flex:1;min-width:0;">
+        <div class="t-name">${p.nom}</div>
+        <span class="t-code">${p.code}</span>
+      </div>
+      <div class="qty-ctrl">
+        <button class="qty-btn" onclick="ticketQty(${p.id},-1)">−</button>
+        <div class="qty-val">${item.qty}</div>
+        <button class="qty-btn" onclick="ticketQty(${p.id},+1)">+</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderLog() {
+  const el = document.getElementById('logList');
+  if(!log.length) { el.innerHTML=`<div class="empty"><div class="empty-icon">📋</div><div class="empty-text">Aucun événement</div></div>`; return; }
+  el.innerHTML = log.slice(0,100).map(l=>`
+    <div class="log-item">
+      <div class="log-dot ${l.type}"></div>
+      <div class="log-content">
+        <div class="log-msg">${l.msg}</div>
+        <div class="log-time">${fmtTime(l.ts)} ${l.badge?'· '+l.badge:''}</div>
+      </div>
+    </div>`).join('');
+}
+
+function updateStats() {
+  const c={expired:0,urgent:0,warning:0,ok:0};
+  products.forEach(p=>c[getStatus(daysLeft(p.dlc))]++);
+  document.getElementById('st-expired').textContent = c.expired;
+  document.getElementById('st-urgent').textContent  = c.urgent;
+  document.getElementById('st-warning').textContent = c.warning;
+  document.getElementById('st-ok').textContent      = c.ok;
+
+  const badge = document.getElementById('badge-expired');
+  if(c.expired>0){ badge.textContent=c.expired; badge.classList.add('visible'); }
+  else badge.classList.remove('visible');
+}
+
+function checkAlert() {
+  const n = products.filter(p=>daysLeft(p.dlc)<=0).length;
+  document.getElementById('alertCount').textContent=n;
+  document.getElementById('alertBanner').classList.toggle('visible', n>0);
+  document.getElementById('btnNotif').classList.toggle('has-alert', n>0);
+}
+
+// ═══════════ ACTIONS ═══════════
+function addProduct() {
+  const code = document.getElementById('f-code').value.trim();
+  const nom  = document.getElementById('f-nom').value.trim();
+  const cat  = document.getElementById('f-cat').value;
+  const qty  = parseInt(document.getElementById('f-qty').value)||1;
+  const dlc  = document.getElementById('f-dlc').value;
+  if(!nom) return showToast('Entrez un nom','err');
+  if(!dlc) return showToast('Entrez une DLC','err');
+  const p={id:Date.now(), code:code||'REF-'+Date.now(), nom, cat, qty, dlc};
+  products.unshift(p);
+  addLog('ajout',`"${nom}" ajouté`,`×${qty}`);
+  saveData(); render();
+  document.getElementById('f-nom').value='';
+  document.getElementById('f-qty').value='1';
+  document.getElementById('addPanel').style.display='none';
+  showToast('✓ Produit enregistré','ok');
+  showPage('stock', document.getElementById('nav-stock'));
+}
+
+function deleteProduct(id) {
+  const p=products.find(x=>x.id===id);
+  if(p) addLog('supprime',`"${p.nom}" retiré`,fmtDlc(p.dlc));
+  products=products.filter(x=>x.id!==id);
+  ticket=ticket.filter(x=>x.id!==id);
+  saveData(); render();
+  showToast('Produit supprimé','ok');
+}
+
+function setFilter(f, btn) {
+  curFilter=f;
+  document.querySelectorAll('.ftab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  renderStock();
+}
+
+function addToTicketById(id) {
+  const p=products.find(x=>x.id===id);
+  if(!p||p.qty<=0) return showToast('Stock épuisé','warn');
+  const ex=ticket.find(x=>x.id===id);
+  if(ex){ if(ex.qty>=p.qty) return showToast('Maximum atteint','warn'); ex.qty++; }
+  else ticket.push({id, qty:1});
+  renderTicket(); renderPos();
+  showToast(`"${p.nom}" ajouté`,'ok');
+}
+
+function ticketQty(id, delta) {
+  const item=ticket.find(x=>x.id===id);
+  const p=products.find(x=>x.id===id);
+  if(!item||!p) return;
+  item.qty+=delta;
+  if(item.qty<=0) ticket=ticket.filter(x=>x.id!==id);
+  if(item.qty>p.qty) item.qty=p.qty;
+  renderTicket();
+}
+
+function validateTicket() {
+  if(!ticket.length) return;
+  ticket.forEach(item=>{
+    const p=products.find(x=>x.id===item.id); if(!p) return;
+    p.qty-=item.qty;
+    addLog('vente',`Vendu: "${p.nom}"`,`×${item.qty} · reste: ${p.qty}`);
+    if(p.qty<=0){
+      addLog('supprime',`"${p.nom}" retiré (stock=0)`,fmtDlc(p.dlc));
+      products=products.filter(x=>x.id!==p.id);
+    }
+  });
+  const n=ticket.length;
+  ticket=[];
+  saveData(); render();
+  showToast(`✓ Vente validée — ${n} produit(s) mis à jour`,'ok');
+}
+
+function clearTicket(){ ticket=[]; renderTicket(); renderPos(); }
+
+// ═══════════ SCANNER CAMERA ═══════════
+async function startScanner() {
+  if(scannerActive) return;
+  try {
+    const codeReader = new ZXing.BrowserMultiFormatReader();
+    scanner = codeReader;
+    scannerActive = true;
+    document.getElementById('scanStatus').textContent = 'Caméra active — pointez vers un code-barres';
+
+    await codeReader.decodeFromVideoDevice(null, 'scanVideo', (result, err) => {
+      if(result) {
+        const code = result.getText();
+        handleScannedCode(code);
+        // Vibration tactile
+        if(navigator.vibrate) navigator.vibrate([100, 50, 100]);
+      }
+    });
+  } catch(e) {
+    document.getElementById('scanStatus').textContent = '❌ Caméra non disponible — utilisez la saisie manuelle';
+    console.log('Scanner error:', e);
+  }
+}
+
+function stopScanner() {
+  if(scanner) { scanner.reset(); scanner=null; }
+  scannerActive=false;
+}
+
+function handleScannedCode(code) {
+  document.getElementById('scanStatus').textContent = `✓ Code détecté: ${code}`;
+
+  // Chercher le produit dans le stock
+  const existing = products.find(p=>p.code===code);
+
+  const resultEl = document.getElementById('scanResult');
+  const codeEl   = document.getElementById('scanResultCode');
+  const contentEl= document.getElementById('scanResultContent');
+
+  codeEl.textContent = `Code: ${code}`;
+  resultEl.classList.add('visible');
+
+  if(existing) {
+    const d=daysLeft(existing.dlc), st=getStatus(d);
+    const colors={expired:' color:var(--red)', urgent:' color:var(--orange)', warning:' color:var(--yellow)', ok:' color:var(--green)'};
+    contentEl.innerHTML = `
+      <div style="font-weight:700;font-size:0.95rem;margin-bottom:0.5rem;">${existing.nom}</div>
+      <div style="font-family:var(--mono);font-size:0.78rem;${colors[st]};margin-bottom:0.85rem;">
+        DLC ${fmtDlc(existing.dlc)} — ${getLabel(d)} — Qté: ${existing.qty}
+      </div>
+      <div style="display:flex;gap:0.5rem;">
+        <button class="btn btn-outline" style="flex:1;" onclick="addToTicketById(${existing.id});showPage('caisse',document.getElementById('nav-caisse'))">
+          Ajouter au ticket
+        </button>
+        <button class="btn btn-primary" style="flex:1;" onclick="deleteProduct(${existing.id});document.getElementById('scanResult').classList.remove('visible')">
+          Retirer du stock
+        </button>
+      </div>`;
+  } else {
+    // Nouveau produit — ouvrir le formulaire
+    document.getElementById('f-code').value = code;
+    document.getElementById('addPanel').style.display = 'block';
+    contentEl.innerHTML = `
+      <div style="font-size:0.82rem;color:var(--muted);margin-bottom:0.75rem;">Produit inconnu — enregistrez-le ci-dessous</div>`;
+  }
+}
+
+function lookupCode() {
+  const code = document.getElementById('manualCode').value.trim();
+  if(!code) return;
+  handleScannedCode(code);
+  document.getElementById('manualCode').value='';
+}
+
+// ═══════════ NOTIFICATIONS ═══════════
+async function requestNotifications() {
+  if(!('Notification' in window)) return showToast('Notifications non supportées','warn');
+  if(Notification.permission === 'granted') {
+    scheduleLocalAlert();
+    return showToast('🔔 Alertes activées !','ok');
+  }
+  const perm = await Notification.requestPermission();
+  if(perm === 'granted') {
+    scheduleLocalAlert();
+    showToast('🔔 Alertes activées !','ok');
+  } else {
+    showToast('Alertes refusées','warn');
+  }
+}
+
+function scheduleLocalAlert() {
+  // Vérifier les DLC chaque heure
+  const expired = products.filter(p=>daysLeft(p.dlc)<=0);
+  if(expired.length > 0 && Notification.permission==='granted') {
+    new Notification('⚠️ DLCAlert Pro', {
+      body: `${expired.length} produit(s) périmé(s) nécessitent un retrait immédiat`,
+      icon: '/icon-192.png',
+      tag: 'dlc-urgent',
+      renotify: true
+    });
+  }
+  // Re-vérifier dans 1 heure
+  setTimeout(scheduleLocalAlert, 3600000);
+}
+
+// ═══════════ EXPORT ═══════════
+function exportCSV() {
+  const rows=[['Heure','Type','Message','Détail']];
+  log.forEach(l=>rows.push([fmtTime(l.ts), l.type, l.msg, l.badge]));
+  const csv=rows.map(r=>r.join(';')).join('\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=`DLCAlert_${new Date().toISOString().split('T')[0]}.csv`; a.click();
+}
+
+// ═══════════ NAV ═══════════
+function showPage(id, btn) {
+  // Arrêter le scanner si on quitte la page scanner
+  if(id !== 'scanner') stopScanner();
+
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.bnav-item').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  btn.classList.add('active');
+
+  // Démarrer le scanner automatiquement
+  if(id === 'scanner') {
+    setTimeout(startScanner, 300);
+  }
+
+  render();
+}
+
+// ═══════════ CLOCK ═══════════
+function updateClock() {
+  const n=new Date();
+  document.getElementById('tbTime').textContent =
+    n.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}) + ' ' +
+    n.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+}
+
+// ═══════════ TOAST ═══════════
+function showToast(msg, type='ok') {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className=`toast ${type} show`;
+  setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+// ═══════════ GO ═══════════
+init();
+</script>
+</body>
+</html>
